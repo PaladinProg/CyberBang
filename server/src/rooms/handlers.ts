@@ -20,9 +20,8 @@ import {
   validateNickname,
   validateRoomName,
 } from './store.js';
-import { startTurn, endTurn, playCard, endMarketPhase, getSafeGameState } from '../game/engine.js';
+import { endTurn, playCard, endMarketPhase, getSafeGameState } from '../game/engine.js';
 
-/** Рассылка списка комнат всем; актор получает персональный yourRoomId */
 function notifyRoomUpdate(
   io: Server,
   store: RoomStore,
@@ -39,7 +38,6 @@ function notifyRoomUpdate(
   }
 }
 
-/** Регистрация обработчиков лобби на Socket.IO */
 export function registerLobbyHandlers(io: Server, store: RoomStore): void {
   io.on('connection', (socket: Socket) => {
     socket.emit(SOCKET_EVENTS.ROOM_UPDATE, {
@@ -66,7 +64,7 @@ export function registerLobbyHandlers(io: Server, store: RoomStore): void {
     socket.on(GAME_EVENTS.REQUEST_STATE, (payload?: { roomId: string }) => {
       const roomId = payload?.roomId || store.getSession(socket.id)?.roomId;
       console.log(`[Server] REQUEST_STATE received for room: ${roomId}, socket: ${socket.id}`);
-      
+
       if (roomId) {
         handleRequestState(io, socket, store, roomId);
       } else {
@@ -78,11 +76,11 @@ export function registerLobbyHandlers(io: Server, store: RoomStore): void {
       store.handleDisconnect(socket.id);
       notifyRoomUpdate(io, store);
     });
-   
+
     socket.on('endTurn', () => {
       handleEndTurn(io, socket, store);
     });
-    
+
     socket.on('playCard', (payload: PlayCardPayload) => {
       handlePlayCard(io, socket, store, payload);
     });
@@ -170,14 +168,17 @@ function handleStartGame(
   try {
     const gameState = prepareGame(room, store.sessions);
     room.game = gameState;
-    room.status = 'PLAYING' as any;
+    room.status = RoomStatus.PLAYING;
 
-    gameState.players.forEach(p => {
+    gameState.players.forEach((p) => {
       const sess = store.sessions.get(p.id);
       if (sess) p.nickname = sess.nickname;
     });
 
-    io.to(`room:${room.id}`).emit(GAME_EVENTS.GAME_STARTED, { gameState });
+    io.to(`room:${room.id}`).emit(GAME_EVENTS.GAME_STARTED, {
+      gameState: getSafeGameState(gameState),
+    });
+
     notifyRoomUpdate(io, store);
   } catch (err) {
     console.error('Game setup failed:', err);
@@ -204,12 +205,10 @@ function handleJoinRoom(
     emitError(socket, SocketErrorCode.ROOM_NOT_FOUND);
     return;
   }
-
   if (room.status !== RoomStatus.WAITING) {
     emitError(socket, SocketErrorCode.GAME_ALREADY_STARTED);
     return;
   }
-
   if (room.playerIds.length >= room.maxPlayers && !room.playerIds.includes(socket.id)) {
     emitError(socket, SocketErrorCode.ROOM_FULL);
     return;
@@ -246,7 +245,6 @@ function handleLeaveRoom(
     emitError(socket, SocketErrorCode.ROOM_NOT_FOUND);
     return;
   }
-
   if (!room.playerIds.includes(socket.id)) {
     emitError(socket, SocketErrorCode.NOT_IN_ROOM);
     return;
@@ -257,56 +255,56 @@ function handleLeaveRoom(
   notifyRoomUpdate(io, store, socket, null);
 }
 
-function handleRequestState(io: Server, socket: Socket, store: RoomStore, roomId: string) {
+function handleRequestState(_io: Server, socket: Socket, store: RoomStore, _roomId: string) {
   const session = store.getSession(socket.id);
-  
   if (!session?.roomId) return;
-  
+
   const room = store.getRoom(session.roomId);
   if (!room || !room.game) return;
 
-  socket.emit(GAME_EVENTS.GAME_STARTED, { gameState: room.game });
-  
+  socket.emit(GAME_EVENTS.GAME_STARTED, {
+    gameState: getSafeGameState(room.game),
+  });
+
   const summaries = store.getSummaries();
-  socket.emit(SOCKET_EVENTS.ROOM_UPDATE, { 
-    rooms: summaries, 
-    yourRoomId: session.roomId 
+  socket.emit(SOCKET_EVENTS.ROOM_UPDATE, {
+    rooms: summaries,
+    yourRoomId: session.roomId,
   });
 }
 
 function handleEndTurn(io: Server, socket: Socket, store: RoomStore) {
   const session = store.getSession(socket.id);
   if (!session?.roomId) return;
-  
+
   const room = store.getRoom(session.roomId);
   if (!room?.game) return;
-
   if (room.game.currentTurnPlayerId !== socket.id) return;
 
   endTurn(room.game, io);
-  
-  io.to(`room:${room.id}`).emit(GAME_EVENTS.GAME_STATE_UPDATE, { 
-    gameState: getSafeGameState(room.game) 
+
+  io.to(`room:${room.id}`).emit(GAME_EVENTS.GAME_STATE_UPDATE, {
+    gameState: getSafeGameState(room.game),
   });
 }
 
 function handlePlayCard(io: Server, socket: Socket, store: RoomStore, payload: PlayCardPayload) {
   const session = store.getSession(socket.id);
   if (!session?.roomId) return;
-  
+
   const room = store.getRoom(session.roomId);
   if (!room?.game) return;
 
   const result = playCard(room.game, socket.id, payload.cardId, payload.targetId, io);
-  
+
   if (result.success) {
-    io.to(`room:${room.id}`).emit(GAME_EVENTS.GAME_STATE_UPDATE, { 
-      gameState: getSafeGameState(room.game) 
+    io.to(`room:${room.id}`).emit(GAME_EVENTS.GAME_STATE_UPDATE, {
+      gameState: getSafeGameState(room.game),
     });
   } else {
-    socket.emit(SOCKET_EVENTS.SOCKET_ERROR, { 
-      code: SocketErrorCode.INVALID_ACTION, 
-      message: result.message 
+    socket.emit(SOCKET_EVENTS.SOCKET_ERROR, {
+      code: SocketErrorCode.INVALID_ACTION,
+      message: result.message,
     });
   }
 }
@@ -319,8 +317,8 @@ function handleReconnectToRoom(
 ) {
   const { roomId, nickname } = payload;
   console.log(`[Server] Попытка переподключения: ${nickname} -> ${roomId}`);
-  const room = store.getRoom(roomId);
 
+  const room = store.getRoom(roomId);
   if (!room) {
     socket.emit('reconnectResult', { success: false, reason: 'Комната не найдена' });
     return;
@@ -349,82 +347,112 @@ function handleReconnectToRoom(
   if (room.game.currentTurnPlayerId === oldSocketId) {
     room.game.currentTurnPlayerId = newSocketId;
   }
+  if (room.game.marketInitiatorId === oldSocketId) {
+    room.game.marketInitiatorId = newSocketId;
+  }
 
-  if (room.game.pendingAttacks && room.game.pendingAttacks.has(oldSocketId)) {
+  if (room.game.pendingAttacks instanceof Map && room.game.pendingAttacks.has(oldSocketId)) {
     const attacks = room.game.pendingAttacks.get(oldSocketId)!;
     room.game.pendingAttacks.delete(oldSocketId);
     room.game.pendingAttacks.set(newSocketId, attacks);
   }
 
-  store.upsertSession(newSocketId, nickname);
+  if (
+    room.game.pendingSocialEngineering instanceof Map &&
+    room.game.pendingSocialEngineering.has(oldSocketId)
+  ) {
+    const se = room.game.pendingSocialEngineering.get(oldSocketId)!;
+    room.game.pendingSocialEngineering.delete(oldSocketId);
+    room.game.pendingSocialEngineering.set(newSocketId, se);
+  }
+
+  store.upsertSession(newSocketId, nickname, roomId);
   room.playerIds = room.playerIds.map((id) => (id === oldSocketId ? newSocketId : id));
   if (room.hostId === oldSocketId) room.hostId = newSocketId;
 
   void socket.join(`room:${roomId}`);
 
   const safeGameState = getSafeGameState(room.game);
-
   socket.emit('reconnectResult', {
     success: true,
     gameState: safeGameState,
   });
 
-  io.to(`room:${roomId}`).emit(GAME_EVENTS.GAME_STATE_UPDATE, { gameState: safeGameState });
+  // Если игрок переподключился во время активного окна защиты / соц. инженерии — напоминаем
+  if (room.game.pendingAttacks instanceof Map && room.game.pendingAttacks.has(newSocketId)) {
+    const activeAtk = room.game.pendingAttacks.get(newSocketId)![0];
+    if (activeAtk) {
+      socket.emit('incomingAttack', {
+        damage: activeAtk.amount,
+        sourceId: activeAtk.sourceId,
+        requiredDefense: activeAtk.requiredDefense,
+      });
+    }
+  }
+  if (
+    room.game.pendingSocialEngineering instanceof Map &&
+    room.game.pendingSocialEngineering.has(newSocketId)
+  ) {
+    const se = room.game.pendingSocialEngineering.get(newSocketId)!;
+    socket.emit('socialEngineeringRequest', {
+      sourceId: se.sourceId,
+      timeout: 15000,
+    });
+  }
 
+  io.to(`room:${roomId}`).emit(GAME_EVENTS.GAME_STATE_UPDATE, { gameState: safeGameState });
   console.log(`[Server] ✅ Игрок ${nickname} успешно переподключен (ID: ${oldSocketId} -> ${newSocketId})`);
 }
 
 function handlePickMarketCard(
-  io: Server, 
-  socket: Socket, 
-  store: RoomStore, 
+  io: Server,
+  socket: Socket,
+  store: RoomStore,
   payload: PickMarketCardPayload
 ) {
   const session = store.getSession(socket.id);
   if (!session?.roomId) return;
-  
+
   const room = store.getRoom(session.roomId);
   if (!room?.game) return;
 
   const game = room.game;
-
   if (game.turnPhase !== 'MARKET') {
-    console.warn(`[Server] pickMarketCard ignored: not in MARKET phase`);
+    console.warn('[Server] pickMarketCard ignored: not in MARKET phase');
     return;
   }
-  
-  const alivePlayers = game.players.filter(p => p.isAlive);
+
+  const alivePlayers = game.players.filter((p) => p.isAlive);
   const currentPickerIndex = game.marketPickerIndex;
-  
+
   if (currentPickerIndex === undefined || currentPickerIndex >= alivePlayers.length) {
     console.error('[Server] Invalid marketPickerIndex');
     return;
   }
 
   const currentPickerId = alivePlayers[currentPickerIndex].id;
-  
   if (socket.id !== currentPickerId) {
-    socket.emit(SOCKET_EVENTS.SOCKET_ERROR, { 
-      code: SocketErrorCode.INVALID_ACTION, 
-      message: 'Сейчас не ваш выбор!' 
+    socket.emit(SOCKET_EVENTS.SOCKET_ERROR, {
+      code: SocketErrorCode.INVALID_ACTION,
+      message: 'Сейчас не ваш выбор!',
     });
     return;
   }
 
   const marketCards = game.marketCards || [];
   const cardIndex = marketCards.findIndex((c) => c.id === payload.cardId);
-  
+
   if (cardIndex === -1) {
-    socket.emit(SOCKET_EVENTS.SOCKET_ERROR, { 
-      code: SocketErrorCode.INVALID_ACTION, 
-      message: 'Карта больше недоступна на рынке' 
+    socket.emit(SOCKET_EVENTS.SOCKET_ERROR, {
+      code: SocketErrorCode.INVALID_ACTION,
+      message: 'Карта больше недоступна на рынке',
     });
     return;
   }
 
   const card = marketCards.splice(cardIndex, 1)[0];
-  const player = game.players.find(p => p.id === socket.id);
-  
+  const player = game.players.find((p) => p.id === socket.id);
+
   if (player) {
     player.hand.push(card);
     console.log(`[Engine] ${player.nickname} picked ${card.type} from Black Market`);
@@ -435,8 +463,8 @@ function handlePickMarketCard(
   if (marketCards.length === 0) {
     endMarketPhase(game, io, room.id);
   } else {
-    io.to(`room:${room.id}`).emit(GAME_EVENTS.GAME_STATE_UPDATE, { 
-      gameState: getSafeGameState(game) 
+    io.to(`room:${room.id}`).emit(GAME_EVENTS.GAME_STATE_UPDATE, {
+      gameState: getSafeGameState(game),
     });
   }
 }
@@ -449,50 +477,52 @@ function handleDiscardSocialEngineeringCard(
 ) {
   const session = store.getSession(socket.id);
   if (!session?.roomId) return;
-  
+
   const room = store.getRoom(session.roomId);
   if (!room?.game) return;
 
   const game = room.game;
-  const pending = game.pendingSocialEngineering?.get(socket.id);
-  
+  const pendingSE =
+    game.pendingSocialEngineering instanceof Map ? game.pendingSocialEngineering : null;
+  const pending = pendingSE?.get(socket.id);
+
   if (!pending) {
-    socket.emit(SOCKET_EVENTS.SOCKET_ERROR, { 
-      code: SocketErrorCode.INVALID_ACTION, 
-      message: 'Нет активного запроса на сброс' 
+    socket.emit(SOCKET_EVENTS.SOCKET_ERROR, {
+      code: SocketErrorCode.INVALID_ACTION,
+      message: 'Нет активного запроса на сброс',
     });
     return;
   }
 
-  const player = game.players.find(p => p.id === socket.id);
+  const player = game.players.find((p) => p.id === socket.id);
   if (!player) return;
 
   let cardExists = false;
   if (payload.location === 'hand') {
-    cardExists = player.hand.some(c => c.id === payload.cardId);
+    cardExists = player.hand.some((c) => c.id === payload.cardId);
   } else if (payload.location === 'equipment') {
-    cardExists = player.equipment.some(c => c.id === payload.cardId);
+    cardExists = player.equipment.some((c) => c.id === payload.cardId);
   } else if (payload.location === 'control') {
-    cardExists = player.controlCards.some(c => c.id === payload.cardId);
+    cardExists = player.controlCards.some((c) => c.id === payload.cardId);
   }
 
   if (!cardExists) {
-    socket.emit(SOCKET_EVENTS.SOCKET_ERROR, { 
-      code: SocketErrorCode.INVALID_ACTION, 
-      message: 'Карта не найдена' 
+    socket.emit(SOCKET_EVENTS.SOCKET_ERROR, {
+      code: SocketErrorCode.INVALID_ACTION,
+      message: 'Карта не найдена',
     });
     return;
   }
 
   let discardedCard: any;
   if (payload.location === 'hand') {
-    const idx = player.hand.findIndex(c => c.id === payload.cardId);
+    const idx = player.hand.findIndex((c) => c.id === payload.cardId);
     if (idx !== -1) discardedCard = player.hand.splice(idx, 1)[0];
   } else if (payload.location === 'equipment') {
-    const idx = player.equipment.findIndex(c => c.id === payload.cardId);
+    const idx = player.equipment.findIndex((c) => c.id === payload.cardId);
     if (idx !== -1) discardedCard = player.equipment.splice(idx, 1)[0];
   } else if (payload.location === 'control') {
-    const idx = player.controlCards.findIndex(c => c.id === payload.cardId);
+    const idx = player.controlCards.findIndex((c) => c.id === payload.cardId);
     if (idx !== -1) discardedCard = player.controlCards.splice(idx, 1)[0];
   }
 
@@ -501,9 +531,10 @@ function handleDiscardSocialEngineeringCard(
     console.log(`[Engine] ${player.nickname} discarded ${discardedCard.type} via Social Engineering`);
   }
 
-  game.pendingSocialEngineering?.delete(socket.id);
+  pendingSE?.delete(socket.id);
+  socket.emit('socialEngineeringResolved', { timedOut: false });
 
-  io.to(`room:${room.id}`).emit(GAME_EVENTS.GAME_STATE_UPDATE, { 
-    gameState: getSafeGameState(game) 
+  io.to(`room:${room.id}`).emit(GAME_EVENTS.GAME_STATE_UPDATE, {
+    gameState: getSafeGameState(game),
   });
 }

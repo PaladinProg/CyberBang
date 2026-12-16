@@ -2,14 +2,14 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { CardType, CharacterId } from '@cyberbang/shared/types';
+import { CardType, CharacterId, CHARACTER_HP } from '@cyberbang/shared/types';
 import { LOC } from '@cyberbang/shared/localization';
 
 interface CyberTooltipProps {
   children: React.ReactNode;
   cardType?: CardType;
-  characterId?: CharacterId;
-  delayMs?: number; // По умолчанию 2000мс (2 секунды)
+  characterId?: CharacterId | null;
+  delayMs?: number;
   className?: string;
 }
 
@@ -23,14 +23,13 @@ export const CyberTooltip: React.FC<CyberTooltipProps> = ({
   const [isVisible, setIsVisible] = useState(false);
   const [coords, setCoords] = useState<{ x: number; y: number } | null>(null);
   const triggerRef = useRef<HTMLDivElement | null>(null);
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const handleMouseEnter = () => {
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
       if (triggerRef.current) {
         const rect = triggerRef.current.getBoundingClientRect();
-        // Рассчитываем точку над центром элемента
         setCoords({
           x: rect.left + rect.width / 2,
           y: rect.top - 10,
@@ -56,9 +55,9 @@ export const CyberTooltip: React.FC<CyberTooltipProps> = ({
 
   const cardName = cardType ? LOC.CARD_NAMES[cardType] : null;
   const cardDesc = cardType ? LOC.CARD_DESCRIPTIONS[cardType] : null;
-
   const charName = characterId ? LOC.CHARACTER_NAMES[characterId] : null;
   const charDesc = characterId ? LOC.CHARACTER_DESCRIPTIONS[characterId] : null;
+  const charHp = characterId ? CHARACTER_HP[characterId] : null;
 
   if (!cardType && !characterId) {
     return <div className={className}>{children}</div>;
@@ -73,7 +72,6 @@ export const CyberTooltip: React.FC<CyberTooltipProps> = ({
     >
       {children}
 
-      {/* Рендеринг через createPortal в document.body — гарантирует защиту от обрезания в overflow */}
       {typeof document !== 'undefined' &&
         createPortal(
           <AnimatePresence>
@@ -90,9 +88,8 @@ export const CyberTooltip: React.FC<CyberTooltipProps> = ({
                   transform: 'translate(-50%, -100%)',
                   zIndex: 99999,
                 }}
-                className="w-56 p-2.5 rounded-lg bg-[#0c1018]/95 border border-cyan-500/60 shadow-2xl shadow-black/90 backdrop-blur-md pointer-events-none text-left"
+                className="w-64 p-3 rounded-lg bg-[#0c1018]/95 border border-cyan-500/60 shadow-2xl shadow-black/90 backdrop-blur-md pointer-events-none text-left"
               >
-                {/* Описание карты */}
                 {cardType && (
                   <div>
                     <div className="flex items-center justify-between pb-1 mb-1 border-b border-cyan-900/50">
@@ -109,15 +106,14 @@ export const CyberTooltip: React.FC<CyberTooltipProps> = ({
                   </div>
                 )}
 
-                {/* Описание персонажа */}
                 {characterId && (
                   <div>
-                    <div className="flex items-center justify-between pb-1 mb-1 border-b border-indigo-900/50">
+                    <div className="flex items-center justify-between pb-1 mb-1 border-b border-indigo-900/50 gap-2">
                       <span className="font-mono text-xs font-bold text-indigo-400">
                         {charName}
                       </span>
-                      <span className="text-[9px] font-mono text-slate-400 uppercase">
-                        Герой
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-red-950/70 text-red-300 border border-red-800/60 shrink-0">
+                        {charHp} HP
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-200 leading-snug">
@@ -126,7 +122,6 @@ export const CyberTooltip: React.FC<CyberTooltipProps> = ({
                   </div>
                 )}
 
-                {/* Стрелочка тултипа */}
                 <div className="absolute top-full left-1/2 -translate-x-1/2 w-2 h-2 bg-[#0c1018] border-r border-b border-cyan-500/60 rotate-45 -mt-1" />
               </motion.div>
             )}

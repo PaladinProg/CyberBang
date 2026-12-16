@@ -5,7 +5,6 @@
 
 // ─── Enums: роли, карты, персонажи, эффекты ───────────────────────────────
 
-/** Скрытые роли игроков (TECH_KEYS из GAME_RULES.md) */
 export enum RoleType {
   ADMIN = 'ADMIN',
   DEPUTY = 'DEPUTY',
@@ -13,9 +12,7 @@ export enum RoleType {
   CYBERPUNK = 'CYBERPUNK',
 }
 
-/** Идентификаторы карт колоды (TECH_KEYS) */
 export enum CardType {
-  // Разовые действия
   PING = 'PING',
   MISS = 'MISS',
   STIMULANT = 'STIMULANT',
@@ -28,40 +25,49 @@ export enum CardType {
   DATA_STREAM = 'DATA_STREAM',
   DEEP_BACKDOOR = 'DEEP_BACKDOOR',
   BLACK_MARKET = 'BLACK_MARKET',
-  // Оружие / импланты
   PISTOL_EXE = 'PISTOL_EXE',
   SHORT_CIRCUIT = 'SHORT_CIRCUIT',
   REMOTE_SHELL = 'REMOTE_SHELL',
   LONG_LINK = 'LONG_LINK',
   VOLCANIC_IMPLANT = 'VOLCANIC_IMPLANT',
-  // Постоянное снаряжение
   GHOST_PROTOCOL = 'GHOST_PROTOCOL',
   SNIPER_SCOPE = 'SNIPER_SCOPE',
   PROXY_SERVER = 'PROXY_SERVER',
-  // Контроль
   QUARANTINE = 'QUARANTINE',
   LOGIC_BOMB = 'LOGIC_BOMB',
 }
 
-/** Идентификаторы персонажей (TECH_KEYS) */
 export enum CharacterId {
+  /** Кевин «Сниффер» (Кевин Митник / Jesse Jones) */
   NET_RUNNER = 'NET_RUNNER',
+  /** Линус «Дебаг» (Линус Торвальдс / Lucky Luke) */
   GLITCH_CODER = 'GLITCH_CODER',
+  /** Рик «Стервятник» (Рик Декард / Vulture Sam) */
   CORP_LIQUIDATOR = 'CORP_LIQUIDATOR',
+  /** Блез «Оверклок» (Блез Паскаль / Bart Cassidy) */
   BURNER = 'BURNER',
+  /** Эллиот «Бэкдор» (Эллиот Алдерсон / El Gringo) */
   BLACK_HAT = 'BLACK_HAT',
+  /** Джонни «Кэш» (Джонни Мнемоник / Suzy Lafayette) */
   AUTO_LOADER = 'AUTO_LOADER',
+  /** Ада «Патч» (Ада Лавлейс / Sid Ketchum) */
   REAPER = 'REAPER',
+  /** Алан «Инверт» (Алан Тьюринг / Calamity Janet) */
   ROGUE_AI = 'ROGUE_AI',
+  /** Джимми «Флуд» (Джимми Нейтрон / Willy the Kid) */
   SPAM_BOT = 'SPAM_BOT',
+  /** Эдвард «Призрак» (Эдвард Сноуден / Paul Regret) */
   PATIENT_ZERO = 'PATIENT_ZERO',
+  /** Джон «Вектор» (Джон фон Нейман / Rose Doolan) */
   ZERO_COOL = 'ZERO_COOL',
+  /** Лэйн «Прокси» (Лэйн Ивакура / Jourdonnais) */
   NULL_ENTITY = 'NULL_ENTITY',
+  /** Бьёрн «Сборщик» (Бьёрн Страуструп / Pedro Ramirez) */
   CACHE_HIT = 'CACHE_HIT',
+  /** Андерс «Сортировщик» (Андерс Хейлсберг / Kit Carlson) */
   STREET_RAT = 'STREET_RAT',
 }
 
-/** Типы игровых эффектов карт (TECH_KEYS) */
 export enum CardEffect {
   DAMAGE = 'DAMAGE',
   HEAL = 'HEAL',
@@ -73,7 +79,6 @@ export enum CardEffect {
   EXPLOSION = 'EXPLOSION',
 }
 
-/** Масти игральных карт (для проверок Proxy Server, Firewall, Logic Bomb) */
 export enum Suit {
   HEARTS = 'HEARTS',
   DIAMONDS = 'DIAMONDS',
@@ -81,45 +86,35 @@ export enum Suit {
   SPADES = 'SPADES',
 }
 
-/** Визуальная категория карты по правилам */
 export enum CardCategory {
-  /** Разовая карта (Brown Border) */
   INSTANT = 'INSTANT',
-  /** Постоянная карта (Blue Border) */
   PERMANENT = 'PERMANENT',
-  /** Оружие / имплант */
   WEAPON = 'WEAPON',
-  /** Карта контроля (Firewall, Logic Bomb) */
   CONTROL = 'CONTROL',
 }
 
-/** Глобальный статус партии */
 export enum GamePhase {
   LOBBY = 'LOBBY',
   PLAYING = 'PLAYING',
   FINISHED = 'FINISHED',
 }
 
-/** Фазы хода: Upload → Execute → Purge */
 export enum TurnPhase {
+  START = 'START',
   UPLOAD = 'UPLOAD',
   EXECUTE = 'EXECUTE',
   PURGE = 'PURGE',
   MARKET = 'MARKET',
 }
 
-/** Статус комнаты в лобби (до и во время игры) */
 export enum RoomStatus {
   WAITING = 'WAITING',
   PLAYING = 'PLAYING',
 }
 
-// ─── Константы из правил ───────────────────────────────────────────────────
-
 export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 7;
 
-/** Распределение ролей по количеству игроков (раздел 2.1 GAME_RULES) */
 export const ROLE_DISTRIBUTION: Readonly<
   Record<number, Readonly<Partial<Record<RoleType, number>>>>
 > = {
@@ -144,7 +139,6 @@ export const ROLE_DISTRIBUTION: Readonly<
   },
 } as const;
 
-/** MAX_RANGE оружия (раздел 6.3 GAME_RULES) */
 export const WEAPON_MAX_RANGE: Readonly<Partial<Record<CardType, number>>> = {
   [CardType.PISTOL_EXE]: 1,
   [CardType.SHORT_CIRCUIT]: 2,
@@ -153,7 +147,6 @@ export const WEAPON_MAX_RANGE: Readonly<Partial<Record<CardType, number>>> = {
   [CardType.VOLCANIC_IMPLANT]: 1,
 } as const;
 
-/** Стартовое HP персонажей (раздел 3.1 GAME_RULES) */
 export const CHARACTER_HP: Readonly<Record<CharacterId, number>> = {
   [CharacterId.NET_RUNNER]: 4,
   [CharacterId.GLITCH_CODER]: 4,
@@ -171,7 +164,6 @@ export const CHARACTER_HP: Readonly<Record<CharacterId, number>> = {
   [CharacterId.STREET_RAT]: 4,
 } as const;
 
-/** События игровой фазы (Спринт 2+) */
 export const GAME_EVENTS = {
   START_GAME: 'startGame',
   GAME_STARTED: 'gameStarted',
@@ -180,117 +172,138 @@ export const GAME_EVENTS = {
   PICK_MARKET_CARD: 'pickMarketCard',
 } as const;
 
-/** Payload для запуска игры */
 export interface StartGamePayload {
   roomId: string;
 }
 
-/** Payload при успешном старте игры */
 export interface GameStartedPayload {
   gameState: GameState;
 }
 
-// Payload для выбора карты с рынка
 export interface PickMarketCardPayload {
   cardId: string;
 }
 
 // ─── Карты ─────────────────────────────────────────────────────────────────
 
-/** Ранг игральной карты: 2–10, валет (11), дама (12), король (13), туз (14) */
 export type CardRank = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
 
-/** Экземпляр карты в колоде, на руке или на столе */
 export interface CardInstance {
-  /** Уникальный ID экземпляра в партии */
   id: string;
   type: CardType;
-  /** Масть и ранг — только для карт из колоды (не для PISTOL_EXE по умолчанию) */
   suit?: Suit;
   rank?: CardRank;
 }
 
+// ─── Интерактивные способности персонажей ──────────────────────────────────
+
+export type PendingAbility =
+  | {
+      id: string;
+      type: 'UPLOAD_NET_RUNNER';
+      playerId: string;
+    }
+  | {
+      id: string;
+      type: 'UPLOAD_CACHE_HIT';
+      playerId: string;
+      topDiscardCard: CardInstance;
+    }
+  | {
+      id: string;
+      type: 'UPLOAD_STREET_RAT';
+      playerId: string;
+      cards: CardInstance[];
+    }
+  | {
+      id: string;
+      type: 'CHECK_GLITCH_CODER';
+      playerId: string;
+      checkContext: 'BOMB' | 'QUARANTINE' | 'PROXY';
+      cards: [CardInstance, CardInstance];
+      controlCardId?: string;
+      attackSourceId?: string;
+      isMassive?: boolean;
+    };
+
+export interface UseAbilityChoicePayload {
+  abilityId: string;
+  source?: 'deck' | 'player' | 'discard';
+  targetPlayerId?: string;
+  cardId?: string;
+}
+
+export interface ReaperHealPayload {
+  cardIds: [string, string];
+}
+
 // ─── Игрок ─────────────────────────────────────────────────────────────────
 
-/** Состояние одного игрока за столом */
 export interface PlayerState {
   id: string;
   nickname: string;
-  /** Позиция за столом (0 = первый после Admin по часовой стрелке) */
   seatIndex: number;
   characterId: CharacterId | null;
-  /** Скрытая роль; null до раздачи */
   role: RoleType | null;
-  /** Admin открыт сразу; остальные — после смерти или конца игры */
   isRoleRevealed: boolean;
   currentHp: number;
   maxHp: number;
-  /** Карты на руке */
   hand: CardInstance[];
-  /** Постоянные карты перед игроком (оружие, Ghost Protocol и т.д.) */
   equipment: CardInstance[];
-  /** Карты контроля, сыгранные НА этого игрока (Firewall) */
   controlCards: CardInstance[];
   isAlive: boolean;
   isConnected: boolean;
-  /** Сколько карт Ping! сыграно в текущем ходу (лимит 1, кроме исключений) */
   pingsPlayedThisTurn: number;
   isDying?: boolean;
+  pendingDamageReward?: {
+    amount: number;
+    sourceId: string | null;
+  };
 }
 
 // ─── Игра и комната ────────────────────────────────────────────────────────
 
-/** Структура отложенной атаки (для механик защиты Miss/Ping/Barrel) */
 export interface PendingAttack {
-  amount: number;           // Сколько урона нанесет атака
-  sourceId: string;         // Кто атакует
-  requiredDefense?: CardType; // Какая карта нужна для защиты (MISS или PING). Если undefined - обычная защита Miss
-  barrelChecked?: boolean;    // Флаг: проверялся ли уже Barrel при этой атаке
+  amount: number;
+  sourceId: string;
+  requiredDefense?: CardType;
+  barrelChecked?: boolean;
 }
 
-/** Полное состояние активной партии */
 export interface GameState {
   roomId: string;
   phase: GamePhase;
   turnPhase: TurnPhase | null;
-  /** ID игрока, чей сейчас ход */
   currentTurnPlayerId: string | null;
   players: PlayerState[];
   deck: CardInstance[];
+  deckCount?: number;
   discardPile: CardInstance[];
-  /** Номер текущего хода (Admin = 1) */
   turnNumber: number;
-  /** Роли-победители; null пока игра не завершена */
   winnerRoles: RoleType[] | null;
-
-  marketCards?: CardInstance[]; // Карты, выложенные на стол
-  marketPickerIndex?: number;   // Индекс игрока в списке alivePlayers, который сейчас выбирает
-  marketInitiatorId?: string;   // ID игрока, который сыграл карту (чтобы вернуть ход ему)
-  
-  pendingAttacks?: Map<string, PendingAttack[]>;
-
-  pendingSocialEngineering?: Map<string, {
-    sourceId: string;
-    cardId: string;
-    timestamp: number;
-  }>;
+  marketCards?: CardInstance[];
+  marketPickerIndex?: number;
+  marketInitiatorId?: string;
+  isDuelActive?: boolean;
+  pausedTurnAfterBomb?: boolean;
+  pendingAbility?: PendingAbility | null;
+  pendingAttacks?: Map<string, PendingAttack[]> | Record<string, PendingAttack[]>;
+  pendingSocialEngineering?:
+    | Map<string, { sourceId: string; cardId: string; timestamp: number }>
+    | Record<string, { sourceId: string; cardId: string; timestamp: number }>;
 }
 
-/** Состояние комнаты в памяти сервера (лобби + опционально активная игра) */
 export interface RoomState {
   id: string;
   name: string;
   hostId: string;
   maxPlayers: number;
   status: RoomStatus;
-  /** Упорядоченный список ID подключённых игроков */
   playerIds: string[];
-  /** Заполняется после старта партии (Спринт 2+) */
   game: GameState | null;
   createdAt: number;
 }
 
-/** Публичное представление комнаты для списка в лобби (без скрытых данных игры) */
 export interface RoomSummary {
   id: string;
   name: string;
@@ -299,8 +312,6 @@ export interface RoomSummary {
   maxPlayers: number;
   status: RoomStatus;
 }
-
-// ─── Socket-события (лобби, Спринт 1) ────────────────────────────────────
 
 export interface CreateRoomPayload {
   roomName: string;
@@ -319,7 +330,6 @@ export interface LeaveRoomPayload {
 
 export interface RoomUpdatePayload {
   rooms: RoomSummary[];
-  /** ID комнаты текущего игрока (только в персональном emit после create/join/leave) */
   yourRoomId?: string | null;
 }
 
@@ -328,7 +338,6 @@ export interface SocketErrorPayload {
   message: string;
 }
 
-/** Коды ошибок лобби (EN — маппятся на RU в localization) */
 export enum SocketErrorCode {
   ROOM_NOT_FOUND = 'ROOM_NOT_FOUND',
   ROOM_FULL = 'ROOM_FULL',
@@ -345,7 +354,6 @@ export enum SocketErrorCode {
   RECONNECT_FAILED = 'RECONNECT_FAILED',
 }
 
-/** Имена Socket.IO-событий (единый контракт client ↔ server) */
 export const SOCKET_EVENTS = {
   CREATE_ROOM: 'createRoom',
   JOIN_ROOM: 'joinRoom',
@@ -356,13 +364,9 @@ export const SOCKET_EVENTS = {
 
 export type SocketEventName = (typeof SOCKET_EVENTS)[keyof typeof SOCKET_EVENTS];
 
-// ─── Re-exports для удобства ───────────────────────────────────────────────
-
 export type { CardInstance as Card };
 
 export interface PlayCardPayload {
   cardId: string;
   targetId?: string;
 }
-
-

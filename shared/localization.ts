@@ -86,40 +86,54 @@ export const LOC = {
     [CardType.LOGIC_BOMB]: 'Взрыв на Пики 2-9',
   } satisfies Record<CardType, string>,
 
-  /** Названия персонажей */
+  /** Названия персонажей (новые имена-отсылки) */
   CHARACTER_NAMES: {
-    [CharacterId.NET_RUNNER]: 'Нетраннер',
-    [CharacterId.GLITCH_CODER]: 'Дебаггер',
-    [CharacterId.CORP_LIQUIDATOR]: 'Ликвидатор',
-    [CharacterId.BURNER]: 'Сжигатель',
-    [CharacterId.BLACK_HAT]: 'Чёрная шляпа',
-    [CharacterId.AUTO_LOADER]: 'Автозагрузчик',
-    [CharacterId.REAPER]: 'Рипер',
-    [CharacterId.ROGUE_AI]: 'Отказавшийся ИИ',
-    [CharacterId.SPAM_BOT]: 'Спам-бот',
-    [CharacterId.PATIENT_ZERO]: 'Нулевой пациент',
-    [CharacterId.ZERO_COOL]: 'Камчатка',
-    [CharacterId.NULL_ENTITY]: 'Нулевая сущность',
-    [CharacterId.CACHE_HIT]: 'Мусорщик',
-    [CharacterId.STREET_RAT]: 'Уличный крыс',
+    [CharacterId.NET_RUNNER]: 'Кевин «Сниффер»',
+    [CharacterId.GLITCH_CODER]: 'Линус «Дебаг»',
+    [CharacterId.CORP_LIQUIDATOR]: 'Рик «Стервятник»',
+    [CharacterId.BURNER]: 'Блез «Оверклок»',
+    [CharacterId.BLACK_HAT]: 'Эллиот «Бэкдор»',
+    [CharacterId.AUTO_LOADER]: 'Джонни «Кэш»',
+    [CharacterId.REAPER]: 'Ада «Патч»',
+    [CharacterId.ROGUE_AI]: 'Алан «Инверт»',
+    [CharacterId.SPAM_BOT]: 'Джимми «Флуд»',
+    [CharacterId.PATIENT_ZERO]: 'Эдвард «Призрак»',
+    [CharacterId.ZERO_COOL]: 'Джон «Вектор»',
+    [CharacterId.NULL_ENTITY]: 'Лэйн «Прокси»',
+    [CharacterId.CACHE_HIT]: 'Бьёрн «Сборщик»',
+    [CharacterId.STREET_RAT]: 'Андерс «Сортировщик»',
   } satisfies Record<CharacterId, string>,
 
-  /** Описания способностей персонажей */
+  /** Полные описания способностей персонажей (строго по GAME_RULES.md) */
   CHARACTER_DESCRIPTIONS: {
-    [CharacterId.NET_RUNNER]: 'Берет карту с руки соседа или из колоды',
-    [CharacterId.GLITCH_CODER]: '2 шанса при проверке',
-    [CharacterId.CORP_LIQUIDATOR]: 'Забирает карты убитых',
-    [CharacterId.BURNER]: '+1 карта при потере HP',
-    [CharacterId.BLACK_HAT]: 'Крадет карту за полученный урон',
-    [CharacterId.AUTO_LOADER]: '+1 карта при пустой руке',
-    [CharacterId.REAPER]: '2 карты = +1 HP',
-    [CharacterId.ROGUE_AI]: 'ПИНГ вместо ФАЙРВОЛЛА и наоборот',
-    [CharacterId.SPAM_BOT]: 'Без лимита ПИНГов',
-    [CharacterId.PATIENT_ZERO]: 'Встроенный Призрак',
-    [CharacterId.ZERO_COOL]: 'Встроенный Снайпер',
-    [CharacterId.NULL_ENTITY]: 'Встроенный Прокси',
-    [CharacterId.CACHE_HIT]: 'Берет из сброса или колоды',
-    [CharacterId.STREET_RAT]: '3 карты, 1 возвращает на верх колоды',
+    [CharacterId.NET_RUNNER]:
+      'В фазе набора берёт 1-ю карту либо из колоды, либо с руки любого игрока (вслепую). 2-ю карту всегда берёт из колоды.',
+    [CharacterId.GLITCH_CODER]:
+      'При любой проверке (Прокси-сервер, Карантин, Логическая бомба) тянет 2 карты и выбирает одну из них. Обе уходят в сброс.',
+    [CharacterId.CORP_LIQUIDATOR]:
+      'Когда любой соперник погибает, забирает себе в руку ВСЕ его карты (с руки и со стола).',
+    [CharacterId.BURNER]:
+      'Каждый раз, теряя 1 HP, немедленно берёт 1 карту из колоды.',
+    [CharacterId.BLACK_HAT]:
+      'Когда теряет HP от карты соперника, тянет 1 карту с его руки (вслепую) за каждую единицу урона. От Логической бомбы не срабатывает.',
+    [CharacterId.AUTO_LOADER]:
+      'Как только остаётся без карт на руке, немедленно берёт 1 карту из колоды.',
+    [CharacterId.REAPER]:
+      'Может в любой момент сбросить 2 карты с руки, чтобы восстановить 1 HP (не выше максимального HP).',
+    [CharacterId.ROGUE_AI]:
+      'Может играть ПИНГ! вместо ФАЙРВОЛЛа и наоборот (если играет ФАЙРВОЛЛ вместо ПИНГ!, лимит 1 выстрел за ход сохраняется).',
+    [CharacterId.SPAM_BOT]:
+      'Может играть неограниченное количество карт ПИНГ! в свой ход (даже без Импланта «Вулкан»).',
+    [CharacterId.PATIENT_ZERO]:
+      'Базовая дистанция до него всегда +1 (встроенный Протокол «Призрак»). Суммируется с картой Протокола «Призрак».',
+    [CharacterId.ZERO_COOL]:
+      'Базовая дистанция от него до всех игроков всегда -1 (встроенный Снайперский модуль). Суммируется с картой Снайперского модуля.',
+    [CharacterId.NULL_ENTITY]:
+      'Имеет встроенный Прокси-сервер (может делать проверку на Черви при любом попадании). Суммируется с картой Прокси-сервера (два шанса).',
+    [CharacterId.CACHE_HIT]:
+      'В фазе набора берёт 1-ю карту либо из колоды, либо верхнюю карту из сброса. 2-ю карту всегда берёт из колоды.',
+    [CharacterId.STREET_RAT]:
+      'В фазе набора берёт 3 карты с верха колоды, оставляет 2 себе, а 1 возвращает на верх колоды лицом вниз.',
   } satisfies Record<CharacterId, string>,
 
   /** Названия типов эффектов (для логов / отладки UI) */
@@ -136,6 +150,7 @@ export const LOC = {
 
   /** Фазы хода */
   TURN_PHASE_NAMES: {
+    [TurnPhase.START]: 'Проверка',
     [TurnPhase.UPLOAD]: 'Набор',
     [TurnPhase.EXECUTE]: 'Розыгрыш',
     [TurnPhase.PURGE]: 'Сброс',
@@ -196,7 +211,6 @@ export const LOC = {
 
 export type Localization = typeof LOC;
 
-/** Хелпер: полная локализованная запись карты (имя + описание) */
 export function getCardLocalized(cardType: CardType): LocalizedEntry {
   return {
     name: LOC.CARD_NAMES[cardType],
@@ -204,7 +218,6 @@ export function getCardLocalized(cardType: CardType): LocalizedEntry {
   };
 }
 
-/** Хелпер: полная локализованная запись персонажа */
 export function getCharacterLocalized(characterId: CharacterId): LocalizedEntry {
   return {
     name: LOC.CHARACTER_NAMES[characterId],
