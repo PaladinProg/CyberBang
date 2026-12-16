@@ -1,12 +1,19 @@
 // client/src/pages/GameTable.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useGameStore } from '@/store/useGameStore';
 import { useLobbyStore } from '@/store/lobbyStore';
 import { useSocket } from '@/hooks/useSocket';
 import { LOC } from '@cyberbang/shared/localization';
-import { 
-  GamePhase, TurnPhase, CardType, WEAPON_MAX_RANGE, Suit, CardRank, 
-  GAME_EVENTS 
+import {
+  GamePhase,
+  TurnPhase,
+  CardType,
+  CharacterId,
+  WEAPON_MAX_RANGE,
+  Suit,
+  CardRank,
+  GAME_EVENTS,
+  UseAbilityChoicePayload,
 } from '@cyberbang/shared/types';
 import { motion, AnimatePresence } from 'framer-motion';
 import { DefenseModal } from '@/components/game/DefenseModal';
@@ -14,8 +21,8 @@ import { CriticalDamageModal } from '@/components/game/CriticalDamageModal';
 import { RulebookModal } from '@/components/game/RulebookModal';
 import { CyberTooltip } from '@/components/game/CyberTooltip';
 import { SocialEngineeringModal } from '@/components/game/SocialEngineeringModal';
+import { AbilityModal } from '@/components/game/AbilityModal';
 
-// --- Вспомогательные функции для отображения карт ---
 function getRankSymbol(rank?: CardRank): string {
   if (!rank) return '';
   if (rank === 11) return 'J';
@@ -39,9 +46,9 @@ function getSuitColor(suit?: Suit | string): string {
   if (!suit) return '#000000';
   const s = String(suit).toUpperCase();
   if (s === 'HEARTS' || s === 'DIAMONDS' || s === '♥' || s === '♦') {
-    return '#ff0000'; // Красный
+    return '#ff0000';
   }
-  return '#000000'; // Черный
+  return '#000000';
 }
 
 export function GameTable() {
@@ -56,16 +63,16 @@ export function GameTable() {
 
   const [showCriticalModal, setShowCriticalModal] = useState(false);
   const [showRulebook, setShowRulebook] = useState(false);
+  const [isReaperOpen, setIsReaperOpen] = useState(false);
   const [seRequest, setSeRequest] = useState<{ show: boolean; sourceId: string } | null>(null);
+  const [tableNotice, setTableNotice] = useState<string | null>(null);
 
-  // Состояние активной проверки карты контроля (Бомба / Карантин)
   const [activeCheck, setActiveCheck] = useState<{
     card: any;
     checkType: 'BOMB' | 'QUARANTINE';
     result: 'EXPLOSION' | 'DEFUSED' | 'FREE' | 'JAIL';
   } | null>(null);
 
-  // ▼▼▼ СОСТОЯНИЕ ДЛЯ ВИЗУАЛИЗАЦИИ КИБЕР-ДУЭЛИ ▼▼▼
   const [activeDuel, setActiveDuel] = useState<{
     attackerId: string;
     defenderId: string;
@@ -73,48 +80,81 @@ export function GameTable() {
     loserId?: string;
   } | null>(null);
 
-  const [prevDiscardCount, setPrevDiscardCount] = useState(gameState?.discardPile?.length ?? 0);
+  const checkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // ▼▼▼ ПОДПИСКА НА СОБЫТИЯ ▼▼▼
+  const showNotice = (text: string, durationMs = 4000) => {
+    setTableNotice(text);
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = setTimeout(() => {
+      setTableNotice(null);
+    }, durationMs);
+  };
+
   useEffect(() => {
     if (!socket) return;
-    
+
     const handleIncomingAttack = (data: { requiredDefense?: CardType }) => {
       setDefenseConfig({ show: true, requiredCardType: data.requiredDefense });
     };
-    
-    const handleBarrelDefense = () => {};
+
+    const handleBarrelDefense = (data: { playerId: string; playerNickname?: string }) => {
+      const name = data.playerNickname || 'Игрок';
+      showNotice(`🌐 Прокси-сервер спас ${name} (Черви ♥)!`);
+    };
+
+    const handleAbilityTriggered = (data: { message: string }) => {
+      showNotice(`⚡ ${data.message}`, 4500);
+    };
+
+    const handleControlCheckResult = (data: {
+      card: any;
+      checkType: 'BOMB' | 'QUARANTINE';
+      result: 'EXPLOSION' | 'DEFUSED' | 'FREE' | 'JAIL';
+    }) => {
+      setActiveCheck({
+        card: data.card,
+        checkType: data.checkType,
+        result: data.result,
+      });
+
+      if (checkTimerRef.current) clearTimeout(checkTimerRef.current);
+      checkTimerRef.current = setTimeout(() => {
+        setActiveCheck(null);
+        checkTimerRef.current = null;
+      }, 10000);
+    };
+
     const handleCriticalDamage = () => setShowCriticalModal(true);
 
     const handleSocialEngineeringRequest = (data: { sourceId: string }) => {
       setSeRequest({ show: true, sourceId: data.sourceId });
     };
 
-    // ▼▼▼ ПОДПИСКИ НА СОБЫТИЯ ДУЭЛИ ▼▼▼
+    const handleSocialEngineeringResolved = () => {
+      setSeRequest(null);
+    };
+
     const handleDuelShot = (data: { attackerId: string; defenderId: string }) => {
-      console.log('[Client] Duel shot!', data);
-      setActiveDuel({ 
-        attackerId: data.attackerId, 
-        defenderId: data.defenderId, 
-        isEnding: false 
+      setActiveDuel({
+        attackerId: data.attackerId,
+        defenderId: data.defenderId,
+        isEnding: false,
       });
-      
-      // Скрываем анимацию выстрела через 1 секунду
+
       setTimeout(() => {
-        setActiveDuel(prev => prev ? { ...prev, attackerId: '', defenderId: '' } : null);
+        setActiveDuel((prev) => (prev ? { ...prev, attackerId: '', defenderId: '' } : null));
       }, 1000);
     };
 
     const handleDuelEnd = (data: { loserId: string; winnerId: string; initiatorId: string }) => {
-      console.log('[Client] Duel ended!', data);
       setActiveDuel({
         attackerId: data.winnerId,
         defenderId: data.loserId,
         isEnding: true,
-        loserId: data.loserId
+        loserId: data.loserId,
       });
-      
-      // Скрываем финальный экран через 2 секунды
+
       setTimeout(() => {
         setActiveDuel(null);
       }, 2000);
@@ -123,72 +163,36 @@ export function GameTable() {
     socket.on('criticalDamage', handleCriticalDamage);
     socket.on('incomingAttack', handleIncomingAttack);
     socket.on('barrelDefenseSuccess', handleBarrelDefense);
+    socket.on('abilityTriggered', handleAbilityTriggered);
+    socket.on('controlCheckResult', handleControlCheckResult);
     socket.on('socialEngineeringRequest', handleSocialEngineeringRequest);
-    
-    // Подписываемся на дуэль
+    socket.on('socialEngineeringResolved', handleSocialEngineeringResolved);
     socket.on('duelShot', handleDuelShot);
     socket.on('duelEnd', handleDuelEnd);
 
     return () => {
       socket.off('incomingAttack', handleIncomingAttack);
       socket.off('barrelDefenseSuccess', handleBarrelDefense);
+      socket.off('abilityTriggered', handleAbilityTriggered);
+      socket.off('controlCheckResult', handleControlCheckResult);
       socket.off('criticalDamage', handleCriticalDamage);
       socket.off('socialEngineeringRequest', handleSocialEngineeringRequest);
-      // Отписываемся от дуэли
+      socket.off('socialEngineeringResolved', handleSocialEngineeringResolved);
       socket.off('duelShot', handleDuelShot);
       socket.off('duelEnd', handleDuelEnd);
+
+      if (checkTimerRef.current) clearTimeout(checkTimerRef.current);
+      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
     };
   }, [socket]);
 
-  // ▼▼▼ АНИМАЦИЯ ПРОВЕРКИ В ЦЕНТРЕ СТОЛА ▼▼▼
   useEffect(() => {
-    if (!gameState) return;
-
-    // Сбрасываем активную проверку, если началась фаза рынка или изменился ход
-    if (gameState.turnPhase === TurnPhase.MARKET || prevDiscardCount !== gameState.discardPile.length) {
-       // Не сбрасываем сразу, даем анимации проиграться, но логику обновляем ниже
+    if (!seRequest?.show || !gameState || !mySocketId) return;
+    const pendingSE = gameState.pendingSocialEngineering as Record<string, unknown> | undefined;
+    if (!pendingSE || !(mySocketId in pendingSE)) {
+      setSeRequest(null);
     }
-
-    if (gameState.discardPile.length > prevDiscardCount) {
-      const topCard = gameState.discardPile[gameState.discardPile.length - 1];
-      const activeP = gameState.players.find((p) => p.id === gameState.currentTurnPlayerId);
-
-      const hadBomb = activeP?.controlCards.some((c) => c.type === CardType.LOGIC_BOMB);
-      const hadQuarantine = activeP?.controlCards.some((c) => c.type === CardType.QUARANTINE);
-
-      if (topCard && topCard.suit && topCard.rank && (hadBomb || hadQuarantine)) {
-        const suitStr = String(topCard.suit).toUpperCase();
-        const rankNum = Number(topCard.rank);
-
-        if (hadBomb) {
-          const isSpade = suitStr === 'SPADES' || suitStr === '♠';
-          const explodes = isSpade && rankNum >= 2 && rankNum <= 9;
-          setActiveCheck({
-            card: topCard,
-            checkType: 'BOMB',
-            result: explodes ? 'EXPLOSION' : 'DEFUSED',
-          });
-        } else if (hadQuarantine) {
-          const isHeart = suitStr === 'HEARTS' || suitStr === '♥';
-          setActiveCheck({
-            card: topCard,
-            checkType: 'QUARANTINE',
-            result: isHeart ? 'FREE' : 'JAIL',
-          });
-        }
-
-        const timer = setTimeout(() => {
-          setActiveCheck(null);
-        }, 2200);
-
-        setPrevDiscardCount(gameState.discardPile.length);
-        return () => clearTimeout(timer);
-      }
-      setPrevDiscardCount(gameState.discardPile.length);
-    } else if (gameState.discardPile.length < prevDiscardCount) {
-      setPrevDiscardCount(gameState.discardPile.length);
-    }
-  }, [gameState?.discardPile.length, gameState?.currentTurnPlayerId, prevDiscardCount, gameState?.turnPhase]);
+  }, [gameState?.pendingSocialEngineering, mySocketId, seRequest?.show]);
 
   if (!gameState || gameState.phase !== GamePhase.PLAYING) return null;
 
@@ -197,12 +201,21 @@ export function GameTable() {
 
   const isMyTurn = currentPlayer?.id === gameState.currentTurnPlayerId;
   const phaseName = gameState.turnPhase ? LOC.TURN_PHASE_NAMES[gameState.turnPhase] : '';
-  const canPlayCards = isMyTurn && gameState.turnPhase === TurnPhase.EXECUTE;
-  
-  // Флаг: идет ли сейчас фаза рынка
+  const hasPendingAbility = Boolean(gameState.pendingAbility);
+  const canPlayCards =
+    isMyTurn &&
+    gameState.turnPhase === TurnPhase.EXECUTE &&
+    !gameState.isDuelActive &&
+    !hasPendingAbility;
   const isMarketPhase = gameState.turnPhase === TurnPhase.MARKET;
 
-  // ▼▼▼ РАСЧЕТ ПОЗИЦИЙ ▼▼▼
+  const canUseReaperHeal =
+    Boolean(currentPlayer) &&
+    currentPlayer!.isAlive &&
+    currentPlayer!.characterId === CharacterId.REAPER &&
+    currentPlayer!.hand.length >= 2 &&
+    (currentPlayer!.currentHp < currentPlayer!.maxHp || Boolean(currentPlayer!.isDying));
+
   const getPlayerPosition = (index: number, total: number) => {
     const angleStep = (2 * Math.PI) / total;
     const startAngle = Math.PI / 2;
@@ -217,15 +230,19 @@ export function GameTable() {
     };
   };
 
+  // Для Алана «Инверта» карта MISS (Файрволл) может бросаться в соперника как атака
   const isTargetedCard = (cardType: CardType): boolean => {
-    return [
+    const baseTargeted = [
       CardType.PING,
-      CardType.DDOS,
       CardType.DUEL,
       CardType.SOCIAL_ENGINEERING,
       CardType.VPN,
       CardType.QUARANTINE,
-    ].includes(cardType);
+    ];
+    if (currentPlayer?.characterId === CharacterId.ROGUE_AI) {
+      baseTargeted.push(CardType.MISS);
+    }
+    return baseTargeted.includes(cardType);
   };
 
   const handleDragStart = (e: React.DragEvent, cardId: string, cardType: CardType) => {
@@ -250,10 +267,8 @@ export function GameTable() {
     const rawData = e.dataTransfer.getData('text/plain');
     const data = parseDragData(rawData);
 
-    if (data) {
-      if (isTargetedCard(data.cardType)) {
-        playCard(data.cardId, targetId);
-      }
+    if (data && isTargetedCard(data.cardType)) {
+      playCard(data.cardId, targetId);
     }
   };
 
@@ -264,10 +279,8 @@ export function GameTable() {
     const rawData = e.dataTransfer.getData('text/plain');
     const data = parseDragData(rawData);
 
-    if (data) {
-      if (!isTargetedCard(data.cardType)) {
-        playCard(data.cardId);
-      }
+    if (data && !isTargetedCard(data.cardType)) {
+      playCard(data.cardId);
     }
   };
 
@@ -304,6 +317,20 @@ export function GameTable() {
           )}
         </div>
       </header>
+
+      {/* Уведомление о событиях способностей / Прокси-сервера */}
+      <AnimatePresence>
+        {tableNotice && (
+          <motion.div
+            initial={{ y: -20, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: -20, opacity: 0 }}
+            className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg bg-cyan-950/95 border border-cyan-400 text-cyan-200 text-xs font-bold shadow-[0_0_20px_rgba(6,182,212,0.5)] pointer-events-none"
+          >
+            {tableNotice}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* ИГРОВОЕ ПОЛЕ */}
       <main
@@ -345,7 +372,7 @@ export function GameTable() {
                       {player.nickname} {isMe && '(Вы)'}
                     </span>
                     <CyberTooltip characterId={player.characterId}>
-                      <span className="text-[9px] px-1 py-0.5 rounded bg-blue-900/40 text-blue-200 uppercase border border-blue-700/50 cursor-help hover:border-cyan-400">
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-blue-900/40 text-blue-200 border border-blue-700/50 cursor-help hover:border-cyan-400 whitespace-nowrap">
                         {LOC.CHARACTER_NAMES[player.characterId!]}
                       </span>
                     </CyberTooltip>
@@ -506,7 +533,7 @@ export function GameTable() {
                   </span>
                 </div>
                 <div className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/80 text-[10px] font-mono text-cyber-purple border border-cyber-purple/30">
-                  {gameState.deckCount}
+                  {gameState.deckCount ?? gameState.deck?.length ?? 0}
                 </div>
               </div>
               <span className="text-[10px] text-gray-500 font-mono uppercase tracking-wider">
@@ -514,7 +541,7 @@ export function GameTable() {
               </span>
             </div>
 
-            {/* Зона Проверки (Центр стола, не перекрывает игроков сверху) */}
+            {/* Зона Проверки */}
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-2 pointer-events-none z-30">
               <AnimatePresence mode="wait">
                 {activeCheck && (
@@ -623,24 +650,24 @@ export function GameTable() {
               </span>
             </div>
 
-            {/* ▼▼▼ ЧЁРНЫЙ РЫНОК (Карты прямо на столе) ▼▼▼ */}
+            {/* ЧЁРНЫЙ РЫНОК */}
             {isMarketPhase && gameState.marketCards && (
               <div className="absolute inset-0 flex flex-col items-center justify-center z-50 pointer-events-none bg-black/20 backdrop-blur-[2px] rounded-xl">
                 <div className="text-cyber-purple font-orbitron text-xl mb-4 animate-pulse tracking-widest bg-black/80 px-6 py-2 rounded-full border border-cyber-purple/50 shadow-[0_0_20px_rgba(176,38,255,0.4)]">
                   ⚡ ЧЁРНЫЙ РЫНОК ⚡
                 </div>
-                
+
                 <div className="flex gap-4 p-6 bg-black/60 rounded-2xl border border-yellow-600/40 backdrop-blur-md pointer-events-auto shadow-2xl">
                   {gameState.marketCards.map((card) => {
-                    const alivePlayers = gameState.players.filter(p => p.isAlive);
-                    const isMyTurnToPick = 
+                    const alivePlayers = gameState.players.filter((p) => p.isAlive);
+                    const isMyTurnToPick =
                       gameState.marketPickerIndex !== undefined &&
                       alivePlayers[gameState.marketPickerIndex]?.id === mySocketId;
 
                     return (
                       <motion.div
                         key={card.id}
-                        whileHover={isMyTurnToPick ? { scale: 1.15, y: -15, rotateZ: Math.random() * 6 - 3 } : {}}
+                        whileHover={isMyTurnToPick ? { scale: 1.15, y: -15 } : {}}
                         onClick={() => {
                           if (isMyTurnToPick && socket) {
                             socket.emit(GAME_EVENTS.PICK_MARKET_CARD, { cardId: card.id });
@@ -648,43 +675,42 @@ export function GameTable() {
                         }}
                         className={`
                           w-24 h-32 rounded-xl border-2 bg-white relative cursor-pointer select-none transition-all duration-200
-                          ${isMyTurnToPick 
-                              ? 'border-yellow-400 shadow-[0_0_25px_rgba(250,204,21,0.6)] hover:border-yellow-200 hover:shadow-[0_0_35px_rgba(250,204,21,0.8)]' 
-                              : 'border-gray-600 opacity-70 cursor-not-allowed grayscale scale-95'}
+                          ${
+                            isMyTurnToPick
+                              ? 'border-yellow-400 shadow-[0_0_25px_rgba(250,204,21,0.6)] hover:border-yellow-200 hover:shadow-[0_0_35px_rgba(250,204,21,0.8)]'
+                              : 'border-gray-600 opacity-70 cursor-not-allowed grayscale scale-95'
+                          }
                         `}
                       >
-                          {/* Упрощенный вид карты для рынка */}
-                          <div className="absolute inset-0 flex flex-col items-center justify-center p-2 text-center">
-                            <span className="text-xs font-bold text-black leading-tight line-clamp-2 mb-2">
-                              {LOC.CARD_NAMES[card.type]}
+                        <div className="absolute inset-0 flex flex-col items-center justify-center p-2 text-center">
+                          <span className="text-xs font-bold text-black leading-tight line-clamp-2 mb-2">
+                            {LOC.CARD_NAMES[card.type]}
+                          </span>
+                          {card.suit && (
+                            <span className="text-2xl" style={{ color: getSuitColor(card.suit) }}>
+                              {getRankSymbol(card.rank)}{getSuitSymbol(card.suit)}
                             </span>
-                            {card.suit && (
-                              <span className={`text-2xl ${getSuitColor(card.suit)}`}>
-                                {getSuitSymbol(card.suit)}
-                              </span>
-                            )}
-                          </div>
-                          
-                          {/* Индикатор "Твой ход" */}
-                          {isMyTurnToPick && (
-                            <div className="absolute -top-3 -right-3 w-5 h-5 bg-green-500 rounded-full animate-ping border-2 border-white shadow-lg" />
                           )}
+                        </div>
+
+                        {isMyTurnToPick && (
+                          <div className="absolute -top-3 -right-3 w-5 h-5 bg-green-500 rounded-full animate-ping border-2 border-white shadow-lg" />
+                        )}
                       </motion.div>
                     );
                   })}
                 </div>
-                
+
                 <div className="mt-6 text-sm text-gray-300 font-mono bg-black/60 px-4 py-2 rounded-lg border border-gray-700">
-                  {gameState.marketPickerIndex !== undefined && 
-                    gameState.players.filter(p => p.isAlive)[gameState.marketPickerIndex]?.id === mySocketId
-                    ? '👉 ВАШ ВЫБОР! Нажмите на карту.' 
+                  {gameState.marketPickerIndex !== undefined &&
+                  gameState.players.filter((p) => p.isAlive)[gameState.marketPickerIndex]?.id === mySocketId
+                    ? '👉 ВАШ ВЫБОР! Нажмите на карту.'
                     : '⏳ Ожидание выбора другого игрока...'}
                 </div>
               </div>
             )}
-            {/* ▲▲▲ КОНЕЦ ЧЁРНОГО РЫНКА ▲▲▲ */}
 
-            {/* Дроп-зона (СКРЫТА ВО ВРЕМЯ РЫНКА) */}
+            {/* Дроп-зона */}
             {!isMarketPhase && (
               <div
                 onDragOver={(e) => {
@@ -701,7 +727,7 @@ export function GameTable() {
           </div>
         </div>
 
-        {/* ▼▼▼ ОВЕРЛЕЙ КИБЕР-ДУЭЛИ ▼▼▼ */}
+        {/* ОВЕРЛЕЙ КИБЕР-ДУЭЛИ */}
         <AnimatePresence>
           {activeDuel && (
             <motion.div
@@ -711,10 +737,8 @@ export function GameTable() {
               className="absolute inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-sm pointer-events-none"
             >
               <div className="relative w-full h-full max-w-4xl mx-auto">
-                
-                {/* Линия соединения между участниками (только во время стрельбы) */}
                 {!activeDuel.isEnding && (
-                  <motion.div 
+                  <motion.div
                     initial={{ scaleX: 0 }}
                     animate={{ scaleX: 1 }}
                     className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-1 bg-red-500 shadow-[0_0_20px_rgba(239,68,68,0.8)] origin-center"
@@ -722,7 +746,6 @@ export function GameTable() {
                   />
                 )}
 
-                {/* Центральный текст статуса */}
                 <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-center">
                   {activeDuel.isEnding ? (
                     <motion.div
@@ -730,7 +753,7 @@ export function GameTable() {
                       animate={{ scale: 1.2, opacity: 1 }}
                       className="text-4xl font-orbitron font-black text-red-500 drop-shadow-[0_0_15px_rgba(239,68,68,1)]"
                     >
-                      💀 {gameState.players.find(p => p.id === activeDuel.loserId)?.nickname} ПРОИГРАЛ!
+                      💀 {gameState.players.find((p) => p.id === activeDuel.loserId)?.nickname} ПРОИГРАЛ!
                     </motion.div>
                   ) : (
                     <motion.div
@@ -740,19 +763,18 @@ export function GameTable() {
                       exit={{ y: -20, opacity: 0 }}
                       className="text-2xl font-orbitron font-bold text-cyan-400 drop-shadow-[0_0_10px_rgba(6,182,212,0.8)]"
                     >
-                      🔫 {gameState.players.find(p => p.id === activeDuel.attackerId)?.nickname} СТРЕЛЯЕТ!
+                      🔫 {gameState.players.find((p) => p.id === activeDuel.attackerId)?.nickname} СТРЕЛЯЕТ!
                     </motion.div>
                   )}
                 </div>
 
-                {/* Индикаторы участников */}
                 {!activeDuel.isEnding && (
                   <>
                     <div className="absolute left-[20%] top-1/2 -translate-y-1/2 text-cyan-400 font-bold text-xl">
-                      {gameState.players.find(p => p.id === activeDuel.attackerId)?.nickname}
+                      {gameState.players.find((p) => p.id === activeDuel.attackerId)?.nickname}
                     </div>
                     <div className="absolute right-[20%] top-1/2 -translate-y-1/2 text-red-400 font-bold text-xl">
-                      {gameState.players.find(p => p.id === activeDuel.defenderId)?.nickname}
+                      {gameState.players.find((p) => p.id === activeDuel.defenderId)?.nickname}
                     </div>
                   </>
                 )}
@@ -760,24 +782,32 @@ export function GameTable() {
             </motion.div>
           )}
         </AnimatePresence>
-        {/* ▲▲▲ КОНЕЦ ОВЕРЛЕЯ КИБЕР-ДУЭЛИ ▲▲▲ */}
-
       </main>
 
       {/* РУКА ИГРОКА */}
       <footer className="h-56 border-t border-cyber-purple/20 pt-4 flex flex-col relative z-20 bg-gradient-to-t from-[#0a0a0f] to-transparent">
-        <div className="flex justify-between items-center mb-2 px-8">
+        <div className="flex justify-between items-center mb-2 px-8 gap-3">
           <h3 className="text-sm text-gray-400 font-orbitron">
-            ВАША РУКА ({currentPlayer?.hand.length} карт)
+            ВАША РУКА ({currentPlayer?.hand.length ?? 0} карт)
           </h3>
-          {canPlayCards && (
-            <button
-              onClick={() => endTurn()}
-              className="px-4 py-1 bg-orange-600 hover:bg-orange-500 text-white text-sm font-bold rounded border border-orange-400 transition-colors shadow-[0_0_10px_rgba(234,88,12,0.5)] cursor-pointer"
-            >
-              ЗАВЕРШИТЬ ХОД
-            </button>
-          )}
+          <div className="flex items-center gap-3">
+            {canUseReaperHeal && (
+              <button
+                onClick={() => setIsReaperOpen(true)}
+                className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold rounded border border-emerald-400 transition-colors shadow-[0_0_10px_rgba(16,185,129,0.5)] cursor-pointer"
+              >
+                💉 ПАТЧ: 2 карты → +1 HP
+              </button>
+            )}
+            {canPlayCards && (
+              <button
+                onClick={() => endTurn()}
+                className="px-4 py-1 bg-orange-600 hover:bg-orange-500 text-white text-sm font-bold rounded border border-orange-400 transition-colors shadow-[0_0_10px_rgba(234,88,12,0.5)] cursor-pointer"
+              >
+                ЗАВЕРШИТЬ ХОД
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="flex gap-3 overflow-x-auto pb-4 px-8 items-end justify-center h-full">
@@ -803,7 +833,6 @@ export function GameTable() {
                   }
                 `}
               >
-                {/* Верхний угол: Ранг и Масть */}
                 <div className="self-start text-lg font-black leading-none w-full text-left pl-1">
                   <span style={{ color: '#000000' }}>{getRankSymbol(card.rank)}</span>
                   <span className="ml-0.5" style={{ color: getSuitColor(card.suit) }}>
@@ -811,7 +840,6 @@ export function GameTable() {
                   </span>
                 </div>
 
-                {/* Центр: Название карты */}
                 <div className="flex-1 flex items-center justify-center w-full px-1">
                   <span
                     className="text-xs text-center font-bold leading-tight pointer-events-none"
@@ -821,7 +849,6 @@ export function GameTable() {
                   </span>
                 </div>
 
-                {/* Нижний угол: Перевернутые Ранг и Масть */}
                 <div className="self-end text-lg font-black leading-none w-full text-right pr-1 rotate-180">
                   <span style={{ color: '#000000' }}>{getRankSymbol(card.rank)}</span>
                   <span className="ml-0.5" style={{ color: getSuitColor(card.suit) }}>
@@ -869,8 +896,27 @@ export function GameTable() {
               setSeRequest(null);
             }
           }}
+          onClose={() => setSeRequest(null)}
         />
       )}
+
+      <AbilityModal
+        pendingAbility={gameState.pendingAbility}
+        gameState={gameState}
+        mySocketId={mySocketId}
+        isReaperOpen={isReaperOpen}
+        onCloseReaper={() => setIsReaperOpen(false)}
+        onSelectChoice={(payload: UseAbilityChoicePayload) => {
+          if (socket) {
+            socket.emit('useAbilityChoice', payload);
+          }
+        }}
+        onConfirmReaperHeal={(cardIds) => {
+          if (socket) {
+            socket.emit('activateReaperHeal', { cardIds });
+          }
+        }}
+      />
     </div>
   );
 }
