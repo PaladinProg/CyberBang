@@ -158,6 +158,9 @@ function tryBarrelDefense(
         isMassive,
       };
       emitAbilityNotice(game, target, '2 карты на выбор для проверки Прокси-сервера', io);
+      io.to(`room:${game.roomId}`).emit(GAME_EVENTS.GAME_STATE_UPDATE, {
+        gameState: getSafeGameState(game),
+      });
 
       setTimeout(() => {
         if (game.pendingAbility?.id === abilityId) {
@@ -741,16 +744,30 @@ export function handleReaperHeal(
     }
   }
 
-  if (player.isDying) {
+  const wasDying = Boolean(player.isDying);
+  if (wasDying) {
     player.currentHp = 1;
     player.isDying = false;
-    player.pendingDamageReward = undefined;
+
+    if (player.pendingDamageReward) {
+      const { amount, sourceId } = player.pendingDamageReward;
+      player.pendingDamageReward = undefined;
+      triggerDamageReaction(game, player, amount, sourceId, io);
+    }
+
+    emitAbilityNotice(game, player, 'сбросила 2 карты и спаслась от гибели (+1 HP)', io);
+    checkAutoLoader(game, player, io);
+
+    if (game.pausedTurnAfterBomb && game.currentTurnPlayerId === player.id) {
+      game.pausedTurnAfterBomb = false;
+      continueAfterBombCheck(game, player, io);
+      return { success: true };
+    }
   } else {
     player.currentHp = Math.min(player.maxHp, player.currentHp + 1);
+    emitAbilityNotice(game, player, 'сбросила 2 карты и восстановила 1 HP', io);
+    checkAutoLoader(game, player, io);
   }
-
-  emitAbilityNotice(game, player, 'сбросила 2 карты и восстановила 1 HP', io);
-  checkAutoLoader(game, player, io);
 
   if (io) {
     io.to(`room:${game.roomId}`).emit(GAME_EVENTS.GAME_STATE_UPDATE, {
@@ -761,9 +778,37 @@ export function handleReaperHeal(
 }
 
 /** Завершение хода */
-export function endTurn(game: GameState, io?: Server): void {
-  if (game.phase !== GamePhase.PLAYING || !game.currentTurnPlayerId) return;
-  if (game.isDuelActive || game.turnPhase === TurnPhase.MARKET || game.pendingAbility) return;
+/** Завершение хода */
+export function endTurn(
+  game: GameState,
+  io?: Server
+): { success: boolean; message?: string } {
+  if (game.phase !== GamePhase.PLAYING || !game.currentTurnPlayerId) {
+    return { success: false, message: 'Партия не активна' };
+  }
+  if (game.isDuelActive) {
+    return { success: false, message: 'Дождитесь завершения Кибер-дуэли' };
+  }
+  if (game.turnPhase === TurnPhase.MARKET) {
+    return { success: false, message: 'Дождитесь завершения Чёрного рынка' };
+  }
+  if (game.pendingAbility) {
+    return { success: false, message: 'Дождитесь выбора способности персонажа' };
+  }
+  if (game.players.some((p) => p.isDying)) {
+    return { success: false, message: 'Дождитесь реакции игрока в критическом состоянии' };
+  }
+
+  const pendingAttacksMap = getPendingAttacksMap(game);
+  const hasPendingAttacks = Array.from(pendingAttacksMap.values()).some((list) => list.length > 0);
+  if (hasPendingAttacks) {
+    return { success: false, message: 'Дождитесь завершения защиты от атаки' };
+  }
+
+  const pendingSEMap = getPendingSEMap(game);
+  if (pendingSEMap.size > 0) {
+    return { success: false, message: 'Дождитесь завершения Социальной инженерии' };
+  }
 
   const currentPlayer = game.players.find((p) => p.id === game.currentTurnPlayerId);
   if (currentPlayer && currentPlayer.isAlive) {
@@ -775,6 +820,7 @@ export function endTurn(game: GameState, io?: Server): void {
   }
 
   passTurnToNextAlive(game, io);
+  return { success: true };
 }
 
 export function passTurnToNextAlive(game: GameState, io?: Server): void {

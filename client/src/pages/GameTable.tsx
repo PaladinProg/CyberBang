@@ -187,12 +187,22 @@ export function GameTable() {
   }, [socket]);
 
   useEffect(() => {
-    if (!seRequest?.show || !gameState || !mySocketId) return;
-    const pendingSE = gameState.pendingSocialEngineering as Record<string, unknown> | undefined;
-    if (!pendingSE || !(mySocketId in pendingSE)) {
+    if (!gameState || !mySocketId) return;
+    const pendingSE = gameState.pendingSocialEngineering as
+      | Record<string, { sourceId: string }>
+      | undefined;
+    const entry = pendingSE?.[mySocketId];
+
+    if (entry) {
+      setSeRequest((prev) =>
+        prev?.show && prev.sourceId === entry.sourceId
+          ? prev
+          : { show: true, sourceId: entry.sourceId }
+      );
+    } else {
       setSeRequest(null);
     }
-  }, [gameState?.pendingSocialEngineering, mySocketId, seRequest?.show]);
+  }, [gameState?.pendingSocialEngineering, mySocketId]);
 
   if (!gameState || gameState.phase !== GamePhase.PLAYING) return null;
 
@@ -876,7 +886,10 @@ export function GameTable() {
         />
       )}
       {showCriticalModal && (
-        <CriticalDamageModal onClose={() => setShowCriticalModal(false)} />
+        <CriticalDamageModal
+          onClose={() => setShowCriticalModal(false)}
+          onOpenReaper={() => setIsReaperOpen(true)}
+        />
       )}
 
       <RulebookModal
@@ -914,6 +927,7 @@ export function GameTable() {
         onConfirmReaperHeal={(cardIds) => {
           if (socket) {
             socket.emit('activateReaperHeal', { cardIds });
+            setShowCriticalModal(false);
           }
         }}
       />

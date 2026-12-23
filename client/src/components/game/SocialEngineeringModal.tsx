@@ -57,25 +57,23 @@ export function SocialEngineeringModal({
     setTimeLeft(SOCIAL_TIME);
 
     const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          onCloseRef.current();
-          return 0;
-        }
-        return prev - 1;
-      });
+      setTimeLeft((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
 
     return () => clearInterval(timer);
   }, [isOpen]);
+
+  useEffect(() => {
+    if (isOpen && timeLeft === 0) {
+      onCloseRef.current();
+    }
+  }, [isOpen, timeLeft]);
 
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 bg-black/90 flex items-center justify-center z-[100] p-4 backdrop-blur-sm">
       <div className="bg-gray-900 border-2 border-red-500 p-6 rounded-lg max-w-5xl w-full max-h-[85vh] overflow-y-auto shadow-[0_0_50px_rgba(239,68,68,0.3)] animate-in fade-in zoom-in duration-200 relative">
-        {/* Полоса таймера сверху */}
         <div
           className="absolute top-0 left-0 h-1.5 bg-red-600 transition-all duration-1000 ease-linear"
           style={{ width: `${(timeLeft / SOCIAL_TIME) * 100}%` }}
