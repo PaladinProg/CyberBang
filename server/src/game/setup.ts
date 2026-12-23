@@ -15,7 +15,6 @@ import {
   GamePhase,
 } from '@cyberbang/shared/types';
 import type { PlayerSession } from '../rooms/store.js';
-import { startTurn } from './engine.js';
 
 /**
  * Генерация сбалансированной колоды карт с обязательными мастями и рангами.
@@ -47,8 +46,8 @@ function generateDeck(): CardInstance[] {
       deck.push({
         id: uuidv4(),
         type,
-        suit, // Фикс: используем вычисленную масть
-        rank, // Фикс: используем вычисленный ранг
+        suit,
+        rank,
       });
 
       cardCounter++;
@@ -125,7 +124,7 @@ export function prepareGame(
   const allChars = Object.values(CharacterId);
   const characters = shuffle([...allChars]).slice(0, playerCount);
 
-  // 3. Формирование игроков (у всех изначально 0 карт, как задумано)
+  // 3. Формирование игроков (у всех изначально 0 карт)
   const players: PlayerState[] = room.playerIds.map((socketId, index) => {
     const characterId = characters[index];
     const role = shuffledRoles[index];
@@ -141,7 +140,7 @@ export function prepareGame(
       seatIndex: index,
       characterId,
       role,
-      isRoleRevealed: role === RoleType.ADMIN, // Только Админ открыт
+      isRoleRevealed: role === RoleType.ADMIN,
       currentHp: maxHp,
       maxHp,
       hand: [],
@@ -154,11 +153,11 @@ export function prepareGame(
     };
   });
 
-  // 4. Инициализация игры
+  // 4. Инициализация игры (первый ход запускает handleStartGame с переданным io)
   const deck = generateDeck();
   const adminIndex = players.findIndex((p) => p.role === RoleType.ADMIN);
 
-  const game: GameState = {
+  return {
     roomId: room.id,
     phase: GamePhase.PLAYING,
     turnPhase: null,
@@ -170,10 +169,6 @@ export function prepareGame(
     winnerRoles: null,
     pendingAttacks: new Map(),
     pendingSocialEngineering: new Map(),
+    pendingAbility: null,
   };
-
-  // Админ сразу начинает первый ход и добирает свои 2 стартовые карты
-  startTurn(game);
-
-  return game;
 }

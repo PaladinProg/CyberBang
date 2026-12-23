@@ -12,6 +12,8 @@ import {
   StartGamePayload,
   PlayCardPayload,
   PickMarketCardPayload,
+  UseAbilityChoicePayload,
+  ReaperHealPayload,
 } from '@cyberbang/shared/types';
 import {
   makeSocketError,
@@ -20,7 +22,16 @@ import {
   validateNickname,
   validateRoomName,
 } from './store.js';
-import { endTurn, playCard, endMarketPhase, getSafeGameState } from '../game/engine.js';
+import {
+  startTurn,
+  endTurn,
+  playCard,
+  endMarketPhase,
+  getSafeGameState,
+  handleAbilityChoice,
+  handleReaperHeal,
+  checkAutoLoader,
+} from '../game/engine.js';
 
 function notifyRoomUpdate(
   io: Server,
@@ -95,6 +106,14 @@ export function registerLobbyHandlers(io: Server, store: RoomStore): void {
 
     socket.on('discardSocialEngineeringCard', (payload: { cardId: string; location: string }) => {
       handleDiscardSocialEngineeringCard(io, socket, store, payload);
+    });
+
+    socket.on('useAbilityChoice', (payload: UseAbilityChoicePayload) => {
+      handleUseAbilityChoice(io, socket, store, payload);
+    });
+
+    socket.on('activateReaperHeal', (payload: ReaperHealPayload) => {
+      handleActivateReaperHeal(io, socket, store, payload);
     });
   });
 }
@@ -174,6 +193,9 @@ function handleStartGame(
       const sess = store.sessions.get(p.id);
       if (sess) p.nickname = sess.nickname;
     });
+
+    // Запускаем первый ход Админа с переданным io, чтобы сразу работали интерактивные абилки старта
+    startTurn(gameState, io);
 
     io.to(`room:${room.id}`).emit(GAME_EVENTS.GAME_STARTED, {
       gameState: getSafeGameState(gameState),
@@ -281,7 +303,14 @@ function handleEndTurn(io: Server, socket: Socket, store: RoomStore) {
   if (!room?.game) return;
   if (room.game.currentTurnPlayerId !== socket.id) return;
 
-  endTurn(room.game, io);
+  const result = endTurn(room.game, io);
+  if (!result.success) {
+    socket.emit(SOCKET_EVENTS.SOCKET_ERROR, {
+      code: SocketErrorCode.INVALID_ACTION,
+      message: result.message || 'Сейчас нельзя завершить ход',
+    });
+    return;
+  }
 
   io.to(`room:${room.id}`).emit(GAME_EVENTS.GAME_STATE_UPDATE, {
     gameState: getSafeGameState(room.game),
@@ -350,6 +379,9 @@ function handleReconnectToRoom(
   if (room.game.marketInitiatorId === oldSocketId) {
     room.game.marketInitiatorId = newSocketId;
   }
+  if (room.game.pendingAbility?.playerId === oldSocketId) {
+    room.game.pendingAbility.playerId = newSocketId;
+  }
 
   if (room.game.pendingAttacks instanceof Map && room.game.pendingAttacks.has(oldSocketId)) {
     const attacks = room.game.pendingAttacks.get(oldSocketId)!;
@@ -378,7 +410,6 @@ function handleReconnectToRoom(
     gameState: safeGameState,
   });
 
-  // Если игрок переподключился во время активного окна защиты / соц. инженерии — напоминаем
   if (room.game.pendingAttacks instanceof Map && room.game.pendingAttacks.has(newSocketId)) {
     const activeAtk = room.game.pendingAttacks.get(newSocketId)![0];
     if (activeAtk) {
@@ -529,6 +560,9 @@ function handleDiscardSocialEngineeringCard(
   if (discardedCard) {
     game.discardPile.push(discardedCard);
     console.log(`[Engine] ${player.nickname} discarded ${discardedCard.type} via Social Engineering`);
+    if (payload.location === 'hand') {
+      checkAutoLoader(game, player, io);
+    }
   }
 
   pendingSE?.delete(socket.id);
@@ -537,4 +571,46 @@ function handleDiscardSocialEngineeringCard(
   io.to(`room:${room.id}`).emit(GAME_EVENTS.GAME_STATE_UPDATE, {
     gameState: getSafeGameState(game),
   });
+}
+
+function handleUseAbilityChoice(
+  io: Server,
+  socket: Socket,
+  store: RoomStore,
+  payload: UseAbilityChoicePayload
+) {
+  const session = store.getSession(socket.id);
+  if (!session?.roomId) return;
+
+  const room = store.getRoom(session.roomId);
+  if (!room?.game) return;
+
+  const result = handleAbilityChoice(room.game, socket.id, payload, io);
+  if (!result.success) {
+    socket.emit(SOCKET_EVENTS.SOCKET_ERROR, {
+      code: SocketErrorCode.INVALID_ACTION,
+      message: result.message || 'Не удалось применить способность',
+    });
+  }
+}
+
+function handleActivateReaperHeal(
+  io: Server,
+  socket: Socket,
+  store: RoomStore,
+  payload: ReaperHealPayload
+) {
+  const session = store.getSession(socket.id);
+  if (!session?.roomId) return;
+
+  const room = store.getRoom(session.roomId);
+  if (!room?.game) return;
+
+  const result = handleReaperHeal(room.game, socket.id, payload.cardIds, io);
+  if (!result.success) {
+    socket.emit(SOCKET_EVENTS.SOCKET_ERROR, {
+      code: SocketErrorCode.INVALID_ACTION,
+      message: result.message || 'Не удалось активировать «Патч»',
+    });
+  }
 }
